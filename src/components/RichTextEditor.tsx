@@ -11,6 +11,8 @@ import {
   AlignJustify,
   List,
   ListOrdered,
+  ImagePlus,
+  Link2,
 } from "lucide-react";
 
 interface RichTextEditorProps {
@@ -20,6 +22,73 @@ interface RichTextEditorProps {
   placeholder?: string;
 }
 
+const IMAGE_EXT_REGEX = /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif|tiff?|jfif|heic|heif)$/i;
+const MAX_DIRECT_DATA_URL_BYTES = 350 * 1024; // 350 KB
+const MAX_RAW_FALLBACK_BYTES = 3 * 1024 * 1024; // 3 MB
+const MAX_RASTER_WIDTH = 1400;
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Gagal membaca file gambar."));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function fileToSafeImageSrc(file: File): Promise<string> {
+  const isSvgOrGif =
+    file.type === "image/svg+xml" ||
+    file.type === "image/gif" ||
+    /\.svg$/i.test(file.name) ||
+    /\.gif$/i.test(file.name);
+
+  if (isSvgOrGif || file.size <= MAX_DIRECT_DATA_URL_BYTES) {
+    if (file.size > MAX_RAW_FALLBACK_BYTES) {
+      throw new Error(`Ukuran gambar "${file.name}" melebihi batas 3 MB.`);
+    }
+    return readFileAsDataUrl(file);
+  }
+
+  // Kompresi otomatis gambar raster besar (PNG/JPG/WebP/BMP/AVIF/dll) agar ringan disimpan di database
+  const dataUrl = await readFileAsDataUrl(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("decode-failed"));
+      el.src = dataUrl;
+    });
+
+    const scale = img.width > MAX_RASTER_WIDTH ? MAX_RASTER_WIDTH / img.width : 1;
+    const targetW = Math.max(1, Math.round(img.width * scale));
+    const targetH = Math.max(1, Math.round(img.height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return dataUrl;
+
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+    // Pertahankan transparansi untuk PNG/WebP, gunakan WebP/JPEG agar hemat ruang
+    const hasAlphaFormat = file.type === "image/png" || file.type === "image/webp";
+    const outputMime = hasAlphaFormat ? "image/webp" : "image/jpeg";
+    const compressed = canvas.toDataURL(outputMime, 0.85);
+
+    if (compressed.length < dataUrl.length) {
+      return compressed;
+    }
+    return dataUrl;
+  } catch {
+    if (file.size > MAX_RAW_FALLBACK_BYTES) {
+      throw new Error(`Ukuran gambar "${file.name}" terlalu besar (maks 3 MB).`);
+    }
+    return dataUrl;
+  }
+}
+
 export default function RichTextEditor({
   initialContent,
   initialFontFamily = "Arial",
@@ -27,7 +96,14 @@ export default function RichTextEditor({
   placeholder = "Ketik isi soal...",
 }: RichTextEditorProps) {
   const editorRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const savedRangeRef = useRef<Range | null>(null);
   const [selectedFont, setSelectedFont] = useState<string>(initialFontFamily);
+  const [isProcessingImage, setIsProcessingImage] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [showUrlBox, setShowUrlBox] = useState(false);
+  const [imageUrlInput, setImageUrlInput] = useState("");
+  const [imageError, setImageError] = useState<string | null>(null);
   const isUpdatingFromProps = useRef(false);
 
   useEffect(() => {
@@ -42,6 +118,83 @@ export default function RichTextEditor({
     if (isUpdatingFromProps.current || !editorRef.current) return;
     onChange(editorRef.current.innerHTML, "Arial");
   }, [onChange]);
+
+  const saveCurrentSelection = () => {
+    const sel = window.getSelection();
+    if (
+      sel &&
+      sel.rangeCount > 0 &&
+      editorRef.current &&
+      editorRef.current.contains(sel.anchorNode)
+    ) {
+      savedRangeRef.current = sel.getRangeAt(0).cloneRange();
+    }
+  };
+
+  const insertImageSrc = useCallback(
+    (src: string, altText = "Gambar soal") => {
+      if (!editorRef.current || !src) return;
+      editorRef.current.focus();
+
+      const sel = window.getSelection();
+      if (savedRangeRef.current && sel) {
+        sel.removeAllRanges();
+        sel.addRange(savedRangeRef.current);
+      }
+
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = altText;
+
+      if (sel && sel.rangeCount > 0 && editorRef.current.contains(sel.anchorNode)) {
+        const range = sel.getRangeAt(0);
+        range.deleteContents();
+        range.insertNode(img);
+
+        const afterPara = document.createElement("p");
+        afterPara.appendChild(document.createElement("br"));
+        img.insertAdjacentElement("afterend", afterPara);
+
+        const newRange = document.createRange();
+        newRange.setStart(afterPara, 0);
+        newRange.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(newRange);
+      } else {
+        editorRef.current.appendChild(img);
+        const afterPara = document.createElement("p");
+        afterPara.appendChild(document.createElement("br"));
+        editorRef.current.appendChild(afterPara);
+      }
+
+      savedRangeRef.current = null;
+      handleInput();
+    },
+    [handleInput]
+  );
+
+  const handleImageFiles = async (files: FileList | File[]) => {
+    const list = Array.from(files).filter(
+      (f) => f.type.startsWith("image/") || IMAGE_EXT_REGEX.test(f.name)
+    );
+    if (list.length === 0) {
+      setImageError("Pilih file gambar yang valid.");
+      return;
+    }
+
+    setImageError(null);
+    setIsProcessingImage(true);
+    try {
+      for (const file of list) {
+        const src = await fileToSafeImageSrc(file);
+        insertImageSrc(src, file.name || "Gambar soal");
+      }
+    } catch (err: any) {
+      setImageError(err.message || "Gagal memproses gambar.");
+    } finally {
+      setIsProcessingImage(false);
+    }
+  };
 
   const executeCommand = (command: string, value: string | undefined = undefined) => {
     document.execCommand(command, false, value);
@@ -64,6 +217,53 @@ export default function RichTextEditor({
     if (e.key === "Enter" && !e.shiftKey) {
       document.execCommand("defaultParagraphSeparator", false, "p");
     }
+  };
+
+  const handlePaste = async (e: React.ClipboardEvent<HTMLDivElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+
+    const imageFiles: File[] = [];
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.startsWith("image/")) {
+        const f = items[i].getAsFile();
+        if (f) imageFiles.push(f);
+      }
+    }
+
+    if (imageFiles.length > 0) {
+      e.preventDefault();
+      saveCurrentSelection();
+      await handleImageFiles(imageFiles);
+    }
+  };
+
+  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    setIsDragOver(false);
+    if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+      const hasImage = Array.from(e.dataTransfer.files).some(
+        (f) => f.type.startsWith("image/") || IMAGE_EXT_REGEX.test(f.name)
+      );
+      if (hasImage) {
+        e.preventDefault();
+        saveCurrentSelection();
+        await handleImageFiles(e.dataTransfer.files);
+      }
+    }
+  };
+
+  const handleInsertUrl = (e: React.FormEvent) => {
+    e.preventDefault();
+    const url = imageUrlInput.trim();
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url) && !/^data:image\//i.test(url)) {
+      setImageError("URL gambar harus diawali http:// atau https://.");
+      return;
+    }
+    setImageError(null);
+    insertImageSrc(url, "Gambar soal");
+    setImageUrlInput("");
+    setShowUrlBox(false);
   };
 
   return (
@@ -174,14 +374,98 @@ export default function RichTextEditor({
         >
           <ListOrdered className="w-3.5 h-3.5" />
         </button>
+
+        <div className="h-4 w-px bg-line-strong mx-0.5" />
+
+        {/* Upload Gambar Bebas Format */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={async (e) => {
+            if (e.target.files && e.target.files.length > 0) {
+              await handleImageFiles(e.target.files);
+              e.target.value = "";
+            }
+          }}
+        />
+        <button
+          type="button"
+          disabled={isProcessingImage}
+          onClick={() => {
+            saveCurrentSelection();
+            fileInputRef.current?.click();
+          }}
+          className="px-2 py-1 rounded-[3px] border border-line-strong bg-surface hover:border-ink text-ink text-[11px] font-medium inline-flex items-center gap-1 transition-colors disabled:opacity-50"
+          title="Unggah gambar (PNG, JPG, WebP, GIF, SVG, BMP, dll)"
+        >
+          <ImagePlus className="w-3.5 h-3.5" />
+          <span>{isProcessingImage ? "Memuat..." : "Gambar"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            saveCurrentSelection();
+            setShowUrlBox((prev) => !prev);
+          }}
+          className={`p-1.5 rounded-[3px] border transition-colors ${
+            showUrlBox
+              ? "bg-ink text-surface border-ink"
+              : "border-transparent hover:bg-line text-ink-secondary hover:text-ink"
+          }`}
+          title="Sisipkan gambar dari URL"
+        >
+          <Link2 className="w-3.5 h-3.5" />
+        </button>
       </div>
+
+      {showUrlBox && (
+        <form
+          onSubmit={handleInsertUrl}
+          className="px-3 py-2 bg-subtle border-b border-line flex items-center gap-2 text-xs"
+        >
+          <input
+            type="url"
+            placeholder="https://.../gambar.png"
+            value={imageUrlInput}
+            onChange={(e) => setImageUrlInput(e.target.value)}
+            className="flex-1 bg-surface border border-line-strong rounded-[3px] px-2.5 py-1 text-xs text-ink focus:outline-none focus:border-ink"
+          />
+          <button
+            type="submit"
+            className="px-3 py-1 rounded-[3px] bg-signal hover:bg-signal-hover text-white font-semibold text-xs"
+          >
+            Sisipkan
+          </button>
+        </form>
+      )}
+
+      {imageError && (
+        <div className="px-3 py-1.5 bg-red-50 border-b border-red-200 text-red-700 text-[11px]">
+          {imageError}
+        </div>
+      )}
 
       <div
         ref={editorRef}
         contentEditable
         onInput={handleInput}
         onKeyDown={handleKeyDown}
-        className="min-h-[220px] max-h-[380px] p-4 overflow-y-auto text-ink bg-surface focus:outline-none rich-text-content leading-relaxed text-sm"
+        onPaste={handlePaste}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setIsDragOver(true);
+        }}
+        onDragLeave={() => setIsDragOver(false)}
+        onDrop={handleDrop}
+        onMouseUp={saveCurrentSelection}
+        onKeyUp={saveCurrentSelection}
+        className={`min-h-[240px] max-h-[420px] p-4 overflow-y-auto text-ink bg-surface focus:outline-none rich-text-content leading-relaxed text-sm transition-colors ${
+          isDragOver ? "ring-2 ring-inset ring-signal bg-signal-tint" : ""
+        }`}
         data-placeholder={placeholder}
       />
     </div>

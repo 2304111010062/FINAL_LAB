@@ -546,7 +546,7 @@ export default function AdminBankSoal() {
                   <div className="flex-1 min-w-0 space-y-2">
                     <h4 className="font-bold text-sm text-ink">Soal {q.number}</h4>
 
-                    <div className="p-3 rounded-[3px] bg-subtle border border-line text-xs text-ink-secondary leading-relaxed max-h-28 overflow-y-auto rich-text-content">
+                    <div className="p-3 rounded-[3px] bg-subtle border border-line text-xs text-ink-secondary leading-relaxed max-h-36 overflow-y-auto rich-text-content rich-text-preview">
                       {hasContent ? (
                         <div dangerouslySetInnerHTML={{ __html: q.htmlContent }} />
                       ) : (

@@ -67,6 +67,21 @@ body {
   margin: 0.5rem 0;
 }
 
+.rich-text-content img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0.65rem 0;
+  border-radius: 3px;
+  border: 1px solid #dfe3ea;
+}
+
+.rich-text-preview img {
+  max-height: 150px;
+  width: auto;
+  object-fit: contain;
+}
+
 [contenteditable][data-placeholder]:empty::before {
   content: attr(data-placeholder);
   color: #848076;

@@ -67,6 +67,7 @@ export default function AdminRekapNilai() {
   });
   const [loading, setLoading] = useState(true);
   const [dataSource, setDataSource] = useState<"mongodb-atlas" | "local-fallback" | null>(null);
+  const [dbError, setDbError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCourse, setSelectedCourse] = useState<string>("all");
   const [selectedProdi, setSelectedProdi] = useState<string>("all");
@@ -140,6 +141,7 @@ export default function AdminRekapNilai() {
         setSubmissions(data.data);
         if (data.stats) setStats(data.stats);
         if (data.source) setDataSource(data.source);
+        setDbError(data.dbError || null);
       }
     } catch {
       // ignore
@@ -248,10 +250,15 @@ export default function AdminRekapNilai() {
   return (
     <div className="space-y-4">
       {dataSource === "local-fallback" && (
-        <div className="px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-[4px] text-xs text-amber-900">
-          Database MongoDB belum terhubung di environment ini (mode lokal sementara). Tambahkan{" "}
-          <code className="font-mono font-semibold">MONGODB_URI</code> di{" "}
-          <code className="font-mono">.env.local</code> atau Vercel Environment Variables untuk menampilkan data MongoDB Anda.
+        <div className="px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-[4px] text-xs text-amber-900 space-y-1">
+          <div>
+            Database MongoDB belum terhubung di environment ini (mode lokal sementara).
+          </div>
+          {dbError && (
+            <div className="font-mono text-[11px] text-amber-800">
+              Detail: {dbError}
+            </div>
+          )}
         </div>
       )}
 

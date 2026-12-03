@@ -14,16 +14,26 @@ interface MongooseCache {
   conn: typeof mongoose | null;
   promise: Promise<typeof mongoose> | null;
   migrated?: boolean;
+  lastError?: string | null;
 }
 
 declare global {
   var mongoose: MongooseCache | undefined;
 }
 
-let cached: MongooseCache = global.mongoose || { conn: null, promise: null, migrated: false };
+let cached: MongooseCache = global.mongoose || {
+  conn: null,
+  promise: null,
+  migrated: false,
+  lastError: null,
+};
 
 if (!global.mongoose) {
   global.mongoose = cached;
+}
+
+export function getLastDbError(): string | null {
+  return cached.lastError || null;
 }
 
 async function migrateLegacySingleCourseData(mongooseInstance: typeof mongoose) {
@@ -88,10 +98,12 @@ async function migrateLegacySingleCourseData(mongooseInstance: typeof mongoose) 
 
 export async function connectToDatabase(): Promise<typeof mongoose | null> {
   if (!MONGODB_URI || MONGODB_URI.trim() === "" || MONGODB_URI.includes("sample.mongodb.net")) {
+    cached.lastError = "MONGODB_URI belum terpasang pada environment Production.";
     return null;
   }
 
   if (cached.conn) {
+    cached.lastError = null;
     return cached.conn;
   }
 
@@ -104,6 +116,7 @@ export async function connectToDatabase(): Promise<typeof mongoose | null> {
 
     cached.promise = mongoose.connect(MONGODB_URI, opts).then(async (mongooseInstance) => {
       console.log("Connected to MongoDB Atlas");
+      cached.lastError = null;
       await migrateLegacySingleCourseData(mongooseInstance);
       return mongooseInstance;
     });
@@ -111,9 +124,12 @@ export async function connectToDatabase(): Promise<typeof mongoose | null> {
 
   try {
     cached.conn = await cached.promise;
+    cached.lastError = null;
   } catch (e) {
     cached.promise = null;
-    console.warn("MongoDB connection fallback to in-memory:", (e as Error).message);
+    const rawMsg = (e as Error).message || "Koneksi MongoDB gagal.";
+    cached.lastError = rawMsg.replace(/mongodb(\+srv)?:\/\/[^\s]+/gi, "[MONGODB_URI]");
+    console.warn("MongoDB connection fallback to in-memory:", cached.lastError);
     return null;
   }
 

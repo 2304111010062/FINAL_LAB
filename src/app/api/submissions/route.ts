@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { connectToDatabase, localStore } from "@/lib/db";
+import { connectToDatabase, getLastDbError, localStore } from "@/lib/db";
 import Submission from "@/models/Submission";
 import { requireAuthResponse } from "@/lib/auth";
 import { sanitizeQuestionHtml } from "@/lib/sanitize";
@@ -123,6 +123,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       success: true,
       source: "local-fallback",
+      dbError: getLastDbError(),
       total,
       stats: { totalStudents: total, targetCapacity: 500, avgScore, maxScore, minScore },
       data: list,

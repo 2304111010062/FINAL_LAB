@@ -21,6 +21,7 @@ export async function GET(req: Request) {
     const prodiParam = searchParams.get("prodi");
     const tahunParam = searchParams.get("tahun");
     const modul = searchParams.get("modul");
+    const evaluatorParam = searchParams.get("evaluator");
 
     const db = await connectToDatabase();
     let submissions: any[] = [];
@@ -37,6 +38,9 @@ export async function GET(req: Request) {
     }
     if (modul && modul !== "all") {
       query.modul = parseInt(modul, 10);
+    }
+    if (evaluatorParam && evaluatorParam !== "all") {
+      query.evaluator = evaluatorParam.trim().toUpperCase();
     }
 
     if (db) {
@@ -62,6 +66,10 @@ export async function GET(req: Request) {
       if (modul && modul !== "all") {
         const m = parseInt(modul, 10);
         submissions = submissions.filter((s) => s.modul === m);
+      }
+      if (evaluatorParam && evaluatorParam !== "all") {
+        const targetEval = evaluatorParam.trim().toUpperCase();
+        submissions = submissions.filter((s) => (s.evaluator || "").toUpperCase() === targetEval);
       }
       submissions.sort(
         (a, b) =>
@@ -126,6 +134,9 @@ export async function GET(req: Request) {
       parts.push(getCourseById(courseParam).code);
     }
     if (modul && modul !== "all") parts.push(`MODUL_${modul}`);
+    if (evaluatorParam && evaluatorParam !== "all") {
+      parts.push(`ASISTEN_${safeSlug(evaluatorParam)}`);
+    }
     parts.push(new Date().toISOString().slice(0, 10));
     const filename = `${parts.join("_")}.csv`;
 

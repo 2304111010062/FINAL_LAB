@@ -24,6 +24,7 @@ export async function GET(req: Request) {
     const tahunParam = searchParams.get("tahun");
     const modul = searchParams.get("modul");
     const kelompok = searchParams.get("kelompok");
+    const evaluatorParam = searchParams.get("evaluator");
     const search = searchParams.get("search");
 
     const db = await connectToDatabase();
@@ -44,6 +45,9 @@ export async function GET(req: Request) {
       }
       if (kelompok && kelompok !== "all") {
         query.kelompok = kelompok;
+      }
+      if (evaluatorParam && evaluatorParam !== "all") {
+        query.evaluator = evaluatorParam.trim().toUpperCase();
       }
       if (search && search.trim() !== "") {
         query.npm = { $regex: search.trim(), $options: "i" };
@@ -100,6 +104,10 @@ export async function GET(req: Request) {
     }
     if (kelompok && kelompok !== "all") {
       list = list.filter((s) => s.kelompok === kelompok);
+    }
+    if (evaluatorParam && evaluatorParam !== "all") {
+      const targetEval = evaluatorParam.trim().toUpperCase();
+      list = list.filter((s) => (s.evaluator || "").toUpperCase() === targetEval);
     }
     if (search && search.trim() !== "") {
       const term = search.trim().toLowerCase();
@@ -304,6 +312,7 @@ export async function DELETE(req: Request) {
     const courseParam = searchParams.get("course");
     const prodiParam = searchParams.get("prodi");
     const tahunParam = searchParams.get("tahun");
+    const evaluatorParam = searchParams.get("evaluator");
 
     const db = await connectToDatabase();
 
@@ -318,6 +327,9 @@ export async function DELETE(req: Request) {
       if (tahunParam && tahunParam !== "all") {
         filter.tahun = tahunParam;
       }
+      if (evaluatorParam && evaluatorParam !== "all") {
+        filter.evaluator = evaluatorParam.trim().toUpperCase();
+      }
 
       if (db) await Submission.deleteMany(filter);
 
@@ -329,6 +341,13 @@ export async function DELETE(req: Request) {
           return true;
         }
         if (tahunParam && tahunParam !== "all" && (s.tahun || "") !== tahunParam) {
+          return true;
+        }
+        if (
+          evaluatorParam &&
+          evaluatorParam !== "all" &&
+          (s.evaluator || "").toUpperCase() !== evaluatorParam.trim().toUpperCase()
+        ) {
           return true;
         }
         return false;

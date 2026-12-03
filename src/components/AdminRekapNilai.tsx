@@ -1,7 +1,19 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
-import { Download, Search, RefreshCw, Trash2, Eye, X, Edit, Check } from "lucide-react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import {
+  Download,
+  Search,
+  RefreshCw,
+  Trash2,
+  Eye,
+  X,
+  Edit,
+  Check,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+} from "lucide-react";
 import { COURSES, CourseId, DEFAULT_COURSE_ID, getCourseById } from "@/lib/courses";
 
 interface SubmissionItem {
@@ -88,6 +100,8 @@ export default function AdminRekapNilai() {
   const [selectedTahun, setSelectedTahun] = useState<string>("all");
   const [selectedModul, setSelectedModul] = useState<string>("all");
   const [selectedKelompok, setSelectedKelompok] = useState("all");
+  const [selectedAsisten, setSelectedAsisten] = useState("all");
+  const [sortBy, setSortBy] = useState<"latest" | "asisten_asc" | "asisten_desc">("latest");
   const [inspectItem, setInspectItem] = useState<SubmissionItem | null>(null);
 
   // Edit Modal State
@@ -147,6 +161,7 @@ export default function AdminRekapNilai() {
       if (selectedTahun !== "all") params.append("tahun", selectedTahun);
       if (selectedModul !== "all") params.append("modul", selectedModul);
       if (selectedKelompok !== "all") params.append("kelompok", selectedKelompok);
+      if (selectedAsisten !== "all") params.append("evaluator", selectedAsisten);
       if (searchTerm.trim() !== "") params.append("search", searchTerm.trim());
 
       const res = await fetch(`/api/submissions?${params.toString()}`, { cache: "no-store" });
@@ -162,7 +177,15 @@ export default function AdminRekapNilai() {
     } finally {
       setLoading(false);
     }
-  }, [selectedCourse, selectedProdi, selectedTahun, selectedModul, selectedKelompok, searchTerm]);
+  }, [
+    selectedCourse,
+    selectedProdi,
+    selectedTahun,
+    selectedModul,
+    selectedKelompok,
+    selectedAsisten,
+    searchTerm,
+  ]);
 
   useEffect(() => {
     fetchMeta();
@@ -170,12 +193,41 @@ export default function AdminRekapNilai() {
 
   useEffect(() => {
     fetchSubmissions();
-  }, [selectedCourse, selectedProdi, selectedTahun, selectedModul, selectedKelompok]);
+  }, [selectedCourse, selectedProdi, selectedTahun, selectedModul, selectedKelompok, selectedAsisten]);
 
   const visibleModules =
     selectedCourse === "all"
       ? allModules
       : allModules.filter((m) => m.course === selectedCourse);
+
+  const asistenOptions = useMemo(() => {
+    const set = new Set<string>(evaluators.map((e) => e.toUpperCase()));
+    submissions.forEach((s) => {
+      if (s.evaluator && s.evaluator !== "-") {
+        set.add(s.evaluator.toUpperCase());
+      }
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [evaluators, submissions]);
+
+  const displayedSubmissions = useMemo(() => {
+    if (sortBy === "latest") return submissions;
+    const sorted = [...submissions];
+    sorted.sort((a, b) => {
+      const evA = (a.evaluator || "").toUpperCase();
+      const evB = (b.evaluator || "").toUpperCase();
+      const cmp = evA.localeCompare(evB);
+      if (cmp !== 0) return sortBy === "asisten_asc" ? cmp : -cmp;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+    return sorted;
+  }, [submissions, sortBy]);
+
+  const toggleSortAsisten = () => {
+    setSortBy((prev) =>
+      prev === "latest" ? "asisten_asc" : prev === "asisten_asc" ? "asisten_desc" : "latest"
+    );
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -188,6 +240,7 @@ export default function AdminRekapNilai() {
     if (selectedProdi !== "all") params.append("prodi", selectedProdi);
     if (selectedTahun !== "all") params.append("tahun", selectedTahun);
     if (selectedModul !== "all") params.append("modul", selectedModul);
+    if (selectedAsisten !== "all") params.append("evaluator", selectedAsisten);
     window.open(`/api/submissions/export?${params.toString()}`, "_blank");
   };
 
@@ -209,6 +262,7 @@ export default function AdminRekapNilai() {
       if (selectedCourse !== "all") params.append("course", selectedCourse);
       if (selectedProdi !== "all") params.append("prodi", selectedProdi);
       if (selectedTahun !== "all") params.append("tahun", selectedTahun);
+      if (selectedAsisten !== "all") params.append("evaluator", selectedAsisten);
 
       const res = await fetch(`/api/submissions?${params.toString()}`, { method: "DELETE" });
       const data = await res.json();
@@ -387,7 +441,20 @@ export default function AdminRekapNilai() {
             ))}
           </select>
 
-          <form onSubmit={handleSearchSubmit} className="relative w-full xl:w-44">
+          <select
+            value={selectedAsisten}
+            onChange={(e) => setSelectedAsisten(e.target.value)}
+            className="w-full xl:w-auto bg-surface text-ink text-xs font-medium rounded-[3px] px-2.5 py-1.5 border border-line-strong focus:outline-none focus:border-ink"
+          >
+            <option value="all">Semua Asisten</option>
+            {asistenOptions.map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </select>
+
+          <form onSubmit={handleSearchSubmit} className="relative w-full xl:w-40">
             <input
               type="text"
               placeholder="Cari NPM..."
@@ -438,12 +505,12 @@ export default function AdminRekapNilai() {
           <div className="bg-surface border border-line rounded-[4px] py-10 text-center text-xs text-ink-muted">
             Memuat data...
           </div>
-        ) : submissions.length === 0 ? (
+        ) : displayedSubmissions.length === 0 ? (
           <div className="bg-surface border border-line rounded-[4px] py-10 text-center text-xs text-ink-muted">
             Belum ada data nilai.
           </div>
         ) : (
-          submissions.map((sub, idx) => {
+          displayedSubmissions.map((sub, idx) => {
             const courseDef = getCourseById(sub.course);
             const modulTitle = moduleTitleMap[`${courseDef.id}_${sub.modul}`];
 
@@ -537,7 +604,23 @@ export default function AdminRekapNilai() {
                 <th className="py-2.5 px-2.5">Kelompok</th>
                 <th className="py-2.5 px-2.5 text-center">Soal</th>
                 <th className="py-2.5 px-2.5 text-center">Nilai</th>
-                <th className="py-2.5 px-2.5 text-center">Asisten</th>
+                <th className="py-2.5 px-2.5 text-center">
+                  <button
+                    type="button"
+                    onClick={toggleSortAsisten}
+                    className="inline-flex items-center gap-1 hover:text-ink transition-colors uppercase"
+                    title="Urutkan berdasarkan asisten"
+                  >
+                    <span>Asisten</span>
+                    {sortBy === "asisten_asc" ? (
+                      <ArrowUp className="w-3 h-3 text-signal" />
+                    ) : sortBy === "asisten_desc" ? (
+                      <ArrowDown className="w-3 h-3 text-signal" />
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 text-ink-muted" />
+                    )}
+                  </button>
+                </th>
                 <th className="py-2.5 px-2.5">Waktu</th>
                 <th className="py-2.5 px-2.5 text-center">Aksi</th>
               </tr>
@@ -549,14 +632,14 @@ export default function AdminRekapNilai() {
                     Memuat data...
                   </td>
                 </tr>
-              ) : submissions.length === 0 ? (
+              ) : displayedSubmissions.length === 0 ? (
                 <tr>
                   <td colSpan={12} className="py-10 text-center text-ink-muted">
                     Belum ada data nilai.
                   </td>
                 </tr>
               ) : (
-                submissions.map((sub, idx) => {
+                displayedSubmissions.map((sub, idx) => {
                   const courseDef = getCourseById(sub.course);
                   const modulTitle = moduleTitleMap[`${courseDef.id}_${sub.modul}`];
 

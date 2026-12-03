@@ -66,6 +66,7 @@ export default function AdminRekapNilai() {
     minScore: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [dataSource, setDataSource] = useState<"mongodb-atlas" | "local-fallback" | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCourse, setSelectedCourse] = useState<string>("all");
   const [selectedProdi, setSelectedProdi] = useState<string>("all");
@@ -138,6 +139,7 @@ export default function AdminRekapNilai() {
       if (data.success) {
         setSubmissions(data.data);
         if (data.stats) setStats(data.stats);
+        if (data.source) setDataSource(data.source);
       }
     } catch {
       // ignore
@@ -245,6 +247,14 @@ export default function AdminRekapNilai() {
 
   return (
     <div className="space-y-4">
+      {dataSource === "local-fallback" && (
+        <div className="px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-[4px] text-xs text-amber-900">
+          Database MongoDB belum terhubung di environment ini (mode lokal sementara). Tambahkan{" "}
+          <code className="font-mono font-semibold">MONGODB_URI</code> di{" "}
+          <code className="font-mono">.env.local</code> atau Vercel Environment Variables untuk menampilkan data MongoDB Anda.
+        </div>
+      )}
+
       {/* Metrik Ringkas */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-surface border border-line rounded-[4px] p-4">
@@ -328,7 +338,10 @@ export default function AdminRekapNilai() {
           >
             <option value="all">Semua Modul</option>
             {selectedCourse === "all"
-              ? [1, 2, 3, 4, 5].map((num) => (
+              ? (allModules.length > 0
+                  ? Array.from(new Set(allModules.map((m) => m.modul))).sort((a, b) => a - b)
+                  : [1, 2, 3, 4, 5, 6]
+                ).map((num) => (
                   <option key={num} value={num}>
                     Modul {num}
                   </option>

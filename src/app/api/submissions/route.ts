@@ -71,6 +71,7 @@ export async function GET(req: Request) {
 
       return NextResponse.json({
         success: true,
+        source: "mongodb-atlas",
         total,
         stats: { totalStudents: total, targetCapacity: 500, avgScore, maxScore, minScore },
         data: submissions,
@@ -121,6 +122,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       success: true,
+      source: "local-fallback",
       total,
       stats: { totalStudents: total, targetCapacity: 500, avgScore, maxScore, minScore },
       data: list,

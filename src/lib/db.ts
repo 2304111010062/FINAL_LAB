@@ -38,12 +38,26 @@ async function migrateLegacySingleCourseData(mongooseInstance: typeof mongoose) 
     for (const colName of collections) {
       try {
         await db.collection(colName).updateMany(
-          { $or: [{ course: { $exists: false } }, { course: null }] },
+          { $or: [{ course: { $exists: false } }, { course: null }, { course: "" }] },
           { $set: { course: DEFAULT_COURSE_ID } }
         );
       } catch {
         // Koleksi mungkin belum ada
       }
+    }
+
+    // Backfill data nilai lama agar otomatis terhubung ke Teknik Elektro 2026
+    try {
+      await db.collection("submissions").updateMany(
+        { $or: [{ prodi: { $exists: false } }, { prodi: null }, { prodi: "" }] },
+        { $set: { prodi: DEFAULT_ACTIVE_PRODI } }
+      );
+      await db.collection("submissions").updateMany(
+        { $or: [{ tahun: { $exists: false } }, { tahun: null }, { tahun: "" }] },
+        { $set: { tahun: DEFAULT_ACTIVE_TAHUN } }
+      );
+    } catch {
+      // Abaikan jika koleksi submissions belum ada
     }
 
     try {

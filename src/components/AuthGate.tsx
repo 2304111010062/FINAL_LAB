@@ -151,7 +151,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       <Header onLogout={handleLogout} />
       <div className="flex-1 flex flex-col">{children}</div>
       <footer className="mt-auto border-t border-line bg-surface py-3.5">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 flex items-center justify-between text-xs text-ink-muted">
+        <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
           <span className="font-semibold text-ink-secondary">LAB SISTEM DIGITAL</span>
           <span className="font-mono text-[11px]">Logika Digital &middot; Sistem Mikroprosesor</span>
         </div>

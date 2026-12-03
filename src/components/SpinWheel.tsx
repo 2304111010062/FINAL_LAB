@@ -268,7 +268,7 @@ export default function SpinWheel({
         </span>
       </div>
 
-      <div className="relative flex items-center justify-center my-1">
+      <div className="relative flex items-center justify-center my-1 w-full max-w-[330px]">
         <div
           className="absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 pointer-events-none"
           aria-hidden="true"
@@ -285,8 +285,8 @@ export default function SpinWheel({
 
         <canvas
           ref={canvasRef}
-          style={{ width: 330, height: 330 }}
-          className={`rounded-full select-none max-w-full h-auto aspect-square block ${
+          style={{ width: "100%", maxWidth: 330, height: "auto" }}
+          className={`rounded-full select-none w-full aspect-square block ${
             isWheelDisabled ? "cursor-default" : "cursor-pointer"
           }`}
           onClick={!isWheelDisabled ? handleSpin : undefined}

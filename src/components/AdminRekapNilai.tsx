@@ -33,6 +33,20 @@ interface StatsData {
   minScore: number;
 }
 
+export function formatCompactDateTime(dateString: string | Date | undefined): string {
+  if (!dateString) return "-";
+  const date = new Date(dateString);
+  if (isNaN(date.getTime())) return "-";
+  return date.toLocaleString("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function formatFullDateTime(dateString: string | Date | undefined): string {
   if (!dateString) return "-";
   const date = new Date(dateString);
@@ -294,12 +308,12 @@ export default function AdminRekapNilai() {
       </div>
 
       {/* Filter & Aksi */}
-      <div className="bg-surface border border-line rounded-[4px] p-3.5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2 flex-1">
+      <div className="bg-surface border border-line rounded-[4px] p-3.5 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:flex xl:flex-wrap xl:items-center gap-2 flex-1">
           <select
             value={selectedTahun}
             onChange={(e) => setSelectedTahun(e.target.value)}
-            className="bg-surface text-ink text-xs font-medium rounded-[3px] px-2.5 py-1.5 border border-line-strong focus:outline-none focus:border-ink"
+            className="w-full xl:w-auto bg-surface text-ink text-xs font-medium rounded-[3px] px-2.5 py-1.5 border border-line-strong focus:outline-none focus:border-ink"
           >
             <option value="all">Semua Tahun</option>
             {tahunList.map((t) => (
@@ -312,7 +326,7 @@ export default function AdminRekapNilai() {
           <select
             value={selectedProdi}
             onChange={(e) => setSelectedProdi(e.target.value)}
-            className="bg-surface text-ink text-xs font-medium rounded-[3px] px-2.5 py-1.5 border border-line-strong focus:outline-none focus:border-ink"
+            className="w-full xl:w-auto bg-surface text-ink text-xs font-medium rounded-[3px] px-2.5 py-1.5 border border-line-strong focus:outline-none focus:border-ink"
           >
             <option value="all">Semua Prodi</option>
             {prodiList.map((p) => (
@@ -328,7 +342,7 @@ export default function AdminRekapNilai() {
               setSelectedCourse(e.target.value);
               setSelectedModul("all");
             }}
-            className="bg-surface text-ink text-xs font-medium rounded-[3px] px-2.5 py-1.5 border border-line-strong focus:outline-none focus:border-ink"
+            className="w-full xl:w-auto bg-surface text-ink text-xs font-medium rounded-[3px] px-2.5 py-1.5 border border-line-strong focus:outline-none focus:border-ink"
           >
             <option value="all">Semua Mata Kuliah</option>
             {COURSES.map((c) => (
@@ -341,7 +355,7 @@ export default function AdminRekapNilai() {
           <select
             value={selectedModul}
             onChange={(e) => setSelectedModul(e.target.value)}
-            className="bg-surface text-ink text-xs font-medium rounded-[3px] px-2.5 py-1.5 border border-line-strong focus:outline-none focus:border-ink"
+            className="w-full xl:w-auto bg-surface text-ink text-xs font-medium rounded-[3px] px-2.5 py-1.5 border border-line-strong focus:outline-none focus:border-ink"
           >
             <option value="all">Semua Modul</option>
             {selectedCourse === "all"
@@ -363,7 +377,7 @@ export default function AdminRekapNilai() {
           <select
             value={selectedKelompok}
             onChange={(e) => setSelectedKelompok(e.target.value)}
-            className="bg-surface text-ink text-xs font-medium rounded-[3px] px-2.5 py-1.5 border border-line-strong focus:outline-none focus:border-ink"
+            className="w-full xl:w-auto bg-surface text-ink text-xs font-medium rounded-[3px] px-2.5 py-1.5 border border-line-strong focus:outline-none focus:border-ink"
           >
             <option value="all">Semua Kelompok</option>
             {Array.from({ length: 50 }, (_, i) => `Kelompok ${i + 1}`).map((k) => (
@@ -373,7 +387,7 @@ export default function AdminRekapNilai() {
             ))}
           </select>
 
-          <form onSubmit={handleSearchSubmit} className="relative min-w-[150px]">
+          <form onSubmit={handleSearchSubmit} className="relative w-full xl:w-44">
             <input
               type="text"
               placeholder="Cari NPM..."
@@ -385,7 +399,7 @@ export default function AdminRekapNilai() {
           </form>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-end gap-2 shrink-0">
           <button
             type="button"
             onClick={fetchSubmissions}
@@ -418,24 +432,114 @@ export default function AdminRekapNilai() {
         </div>
       </div>
 
-      {/* Tabel Rekap */}
-      <div className="bg-surface border border-line rounded-[4px] overflow-hidden">
+      {/* Daftar Card Mobile (< md) */}
+      <div className="md:hidden space-y-2.5">
+        {loading ? (
+          <div className="bg-surface border border-line rounded-[4px] py-10 text-center text-xs text-ink-muted">
+            Memuat data...
+          </div>
+        ) : submissions.length === 0 ? (
+          <div className="bg-surface border border-line rounded-[4px] py-10 text-center text-xs text-ink-muted">
+            Belum ada data nilai.
+          </div>
+        ) : (
+          submissions.map((sub, idx) => {
+            const courseDef = getCourseById(sub.course);
+            const modulTitle = moduleTitleMap[`${courseDef.id}_${sub.modul}`];
+
+            return (
+              <div
+                key={sub._id || idx}
+                className="bg-surface border border-line rounded-[4px] p-3.5 space-y-2.5 text-xs"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-mono font-bold text-sm text-ink">{sub.npm}</div>
+                    <div className="text-ink-secondary mt-0.5">
+                      {courseDef.name} &middot; Modul {sub.modul || 1}
+                      {modulTitle ? ` (${modulTitle})` : ""}
+                    </div>
+                  </div>
+                  <span
+                    className={`inline-block px-2 py-0.5 rounded-[3px] font-mono font-bold text-xs tabular-nums border shrink-0 ${
+                      sub.score >= 80
+                        ? "bg-signal-soft text-signal-deep border-signal-border"
+                        : sub.score >= 70
+                        ? "bg-subtle text-ink border-line-strong"
+                        : "bg-red-50 text-red-700 border-red-200"
+                    }`}
+                  >
+                    {sub.score}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-secondary pt-2 border-t border-line">
+                  <span className="font-mono font-semibold text-ink">{sub.tahun || "-"}</span>
+                  <span>{sub.prodi || "-"}</span>
+                  <span>{sub.kelompok}</span>
+                  <span>Soal {sub.questionNumber}</span>
+                  <span className="font-mono font-semibold text-ink">
+                    {sub.evaluator || "-"}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+                    {formatCompactDateTime(sub.createdAt)} WIB
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEdit(sub)}
+                      className="p-1.5 text-ink-muted hover:text-ink"
+                      title="Edit"
+                    >
+                      <Edit className="w-3.5 h-3.5" />
+                    </button>
+                    {sub.questionSnapshot && (
+                      <button
+                        type="button"
+                        onClick={() => setInspectItem(sub)}
+                        className="p-1.5 text-ink-muted hover:text-ink"
+                        title="Lihat Soal"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteItem(sub._id, sub.npm)}
+                      className="p-1.5 text-ink-muted hover:text-red-700"
+                      title="Hapus"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Tabel Rekap Desktop & Tablet (>= md) */}
+      <div className="hidden md:block bg-surface border border-line rounded-[4px] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-subtle border-b border-line text-ink-secondary font-mono text-[11px] uppercase">
-                <th className="py-2.5 px-3 w-10 text-center">No</th>
-                <th className="py-2.5 px-3">Tahun</th>
-                <th className="py-2.5 px-3">Prodi</th>
-                <th className="py-2.5 px-3">Mata Kuliah</th>
-                <th className="py-2.5 px-3">Modul</th>
-                <th className="py-2.5 px-3">NPM</th>
-                <th className="py-2.5 px-3">Kelompok</th>
-                <th className="py-2.5 px-3 text-center">Soal</th>
-                <th className="py-2.5 px-3 text-center">Nilai</th>
-                <th className="py-2.5 px-3">Asisten</th>
-                <th className="py-2.5 px-3 min-w-[175px]">Waktu</th>
-                <th className="py-2.5 px-3 text-center">Aksi</th>
+                <th className="py-2.5 px-2.5 w-10 text-center">No</th>
+                <th className="py-2.5 px-2.5">Tahun</th>
+                <th className="py-2.5 px-2.5">Prodi</th>
+                <th className="py-2.5 px-2.5">Mata Kuliah</th>
+                <th className="py-2.5 px-2.5">Modul</th>
+                <th className="py-2.5 px-2.5">NPM</th>
+                <th className="py-2.5 px-2.5">Kelompok</th>
+                <th className="py-2.5 px-2.5 text-center">Soal</th>
+                <th className="py-2.5 px-2.5 text-center">Nilai</th>
+                <th className="py-2.5 px-2.5 text-center">Asisten</th>
+                <th className="py-2.5 px-2.5">Waktu</th>
+                <th className="py-2.5 px-2.5 text-center">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line text-ink">
@@ -458,34 +562,38 @@ export default function AdminRekapNilai() {
 
                   return (
                     <tr key={sub._id || idx} className="hover:bg-subtle transition-colors">
-                      <td className="py-2.5 px-3 text-center font-mono text-ink-muted tabular-nums">
+                      <td className="py-2.5 px-2.5 text-center font-mono text-ink-muted tabular-nums">
                         {idx + 1}
                       </td>
-                      <td className="py-2.5 px-3 font-mono font-semibold text-ink whitespace-nowrap">
+                      <td className="py-2.5 px-2.5 font-mono font-semibold text-ink whitespace-nowrap">
                         {sub.tahun || "-"}
                       </td>
-                      <td className="py-2.5 px-3 text-ink-secondary whitespace-nowrap">
+                      <td className="py-2.5 px-2.5 text-ink-secondary whitespace-nowrap">
                         {sub.prodi || "-"}
                       </td>
-                      <td className="py-2.5 px-3 font-medium text-ink whitespace-nowrap">
+                      <td className="py-2.5 px-2.5 font-medium text-ink whitespace-nowrap">
                         {courseDef.name}
                       </td>
-                      <td className="py-2.5 px-3">
-                        <span className="font-semibold text-ink">Modul {sub.modul || 1}</span>
+                      <td className="py-2.5 px-2.5">
+                        <span className="font-semibold text-ink whitespace-nowrap">
+                          Modul {sub.modul || 1}
+                        </span>
                         {modulTitle && (
-                          <span className="block text-[10px] text-ink-muted truncate max-w-[140px]">
+                          <span className="block text-[10px] text-ink-muted truncate max-w-[130px]">
                             {modulTitle}
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-ink">{sub.npm}</td>
-                      <td className="py-2.5 px-3 text-ink-secondary whitespace-nowrap">
+                      <td className="py-2.5 px-2.5 font-mono font-bold text-ink whitespace-nowrap">
+                        {sub.npm}
+                      </td>
+                      <td className="py-2.5 px-2.5 text-ink-secondary whitespace-nowrap">
                         {sub.kelompok}
                       </td>
-                      <td className="py-2.5 px-3 text-center font-medium text-ink whitespace-nowrap">
+                      <td className="py-2.5 px-2.5 text-center font-medium text-ink whitespace-nowrap">
                         Soal {sub.questionNumber}
                       </td>
-                      <td className="py-2.5 px-3 text-center">
+                      <td className="py-2.5 px-2.5 text-center">
                         <span
                           className={`inline-block px-2 py-0.5 rounded-[3px] font-mono font-bold text-xs tabular-nums border ${
                             sub.score >= 80
@@ -498,13 +606,16 @@ export default function AdminRekapNilai() {
                           {sub.score}
                         </span>
                       </td>
-                      <td className="py-2.5 px-3 font-mono font-semibold text-ink">
+                      <td className="py-2.5 px-2.5 text-center font-mono font-semibold text-ink">
                         {sub.evaluator || "-"}
                       </td>
-                      <td className="py-2.5 px-3 text-ink-secondary font-mono text-[11px] whitespace-nowrap tabular-nums">
-                        {formatFullDateTime(sub.createdAt)}
+                      <td
+                        className="py-2.5 px-2.5 text-ink-secondary font-mono text-[11px] whitespace-nowrap tabular-nums"
+                        title={formatFullDateTime(sub.createdAt)}
+                      >
+                        {formatCompactDateTime(sub.createdAt)}
                       </td>
-                      <td className="py-2.5 px-3 text-center">
+                      <td className="py-2.5 px-2.5 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1">
                           <button
                             type="button"

@@ -12,12 +12,12 @@ export default function AdminPage() {
   const [activeTab, setActiveTab] = useState<AdminTab>("rekap");
 
   return (
-    <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-7 space-y-5">
-      <div className="flex items-center gap-6 border-b border-line overflow-x-auto">
+    <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-5">
+      <div className="flex flex-wrap items-center gap-x-5 sm:gap-x-6 gap-y-1 border-b border-line">
         <button
           type="button"
           onClick={() => setActiveTab("rekap")}
-          className={`pb-2.5 -mb-px text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+          className={`py-2.5 border-b-2 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
             activeTab === "rekap"
               ? "border-signal text-ink"
               : "border-transparent text-ink-muted hover:text-ink"
@@ -29,7 +29,7 @@ export default function AdminPage() {
         <button
           type="button"
           onClick={() => setActiveTab("soal")}
-          className={`pb-2.5 -mb-px text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+          className={`py-2.5 border-b-2 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
             activeTab === "soal"
               ? "border-signal text-ink"
               : "border-transparent text-ink-muted hover:text-ink"
@@ -41,7 +41,7 @@ export default function AdminPage() {
         <button
           type="button"
           onClick={() => setActiveTab("prodi-tahun")}
-          className={`pb-2.5 -mb-px text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+          className={`py-2.5 border-b-2 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
             activeTab === "prodi-tahun"
               ? "border-signal text-ink"
               : "border-transparent text-ink-muted hover:text-ink"
@@ -53,7 +53,7 @@ export default function AdminPage() {
         <button
           type="button"
           onClick={() => setActiveTab("asisten")}
-          className={`pb-2.5 -mb-px text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
+          className={`py-2.5 border-b-2 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
             activeTab === "asisten"
               ? "border-signal text-ink"
               : "border-transparent text-ink-muted hover:text-ink"

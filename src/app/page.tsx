@@ -118,7 +118,7 @@ export default function StudentExamPage() {
   };
 
   return (
-    <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-7 space-y-6">
+    <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-5 sm:space-y-6">
       {toastMsg && (
         <div className="fixed bottom-5 right-5 z-50 bg-ink text-surface px-4 py-2.5 rounded-[3px] text-xs font-medium flex items-center gap-2">
           <Check className="w-3.5 h-3.5 text-blue-400 shrink-0" />

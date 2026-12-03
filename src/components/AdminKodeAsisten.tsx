@@ -73,7 +73,7 @@ export default function AdminKodeAsisten() {
   };
 
   return (
-    <div className="bg-surface border border-line rounded-[4px] p-5 space-y-5 max-w-2xl">
+    <div className="bg-surface border border-line rounded-[4px] p-5 space-y-5 w-full max-w-3xl">
       <h2 className="text-sm font-bold text-ink pb-3 border-b border-line">
         Daftar Kode Asisten
       </h2>

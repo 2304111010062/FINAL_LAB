@@ -13,6 +13,7 @@ import {
   ListOrdered,
   ImagePlus,
   Link2,
+  X,
 } from "lucide-react";
 
 interface RichTextEditorProps {
@@ -20,6 +21,13 @@ interface RichTextEditorProps {
   initialFontFamily?: string;
   onChange: (htmlContent: string, fontFamily: string) => void;
   placeholder?: string;
+}
+
+interface ImageOverlay {
+  key: number;
+  el: HTMLImageElement;
+  top: number;
+  left: number;
 }
 
 const IMAGE_EXT_REGEX = /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif|tiff?|jfif|heic|heif)$/i;
@@ -50,7 +58,6 @@ async function fileToSafeImageSrc(file: File): Promise<string> {
     return readFileAsDataUrl(file);
   }
 
-  // Kompresi otomatis gambar raster besar (PNG/JPG/WebP/BMP/AVIF/dll) agar ringan disimpan di database
   const dataUrl = await readFileAsDataUrl(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -72,7 +79,6 @@ async function fileToSafeImageSrc(file: File): Promise<string> {
 
     ctx.drawImage(img, 0, 0, targetW, targetH);
 
-    // Pertahankan transparansi untuk PNG/WebP, gunakan WebP/JPEG agar hemat ruang
     const hasAlphaFormat = file.type === "image/png" || file.type === "image/webp";
     const outputMime = hasAlphaFormat ? "image/webp" : "image/jpeg";
     const compressed = canvas.toDataURL(outputMime, 0.85);
@@ -95,6 +101,7 @@ export default function RichTextEditor({
   onChange,
   placeholder = "Ketik isi soal...",
 }: RichTextEditorProps) {
+  const scrollWrapRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const savedRangeRef = useRef<Range | null>(null);
@@ -104,7 +111,28 @@ export default function RichTextEditor({
   const [showUrlBox, setShowUrlBox] = useState(false);
   const [imageUrlInput, setImageUrlInput] = useState("");
   const [imageError, setImageError] = useState<string | null>(null);
+  const [imageOverlays, setImageOverlays] = useState<ImageOverlay[]>([]);
   const isUpdatingFromProps = useRef(false);
+
+  const syncImageOverlays = useCallback(() => {
+    const editor = editorRef.current;
+    const wrap = scrollWrapRef.current;
+    if (!editor || !wrap) return;
+
+    const wrapRect = wrap.getBoundingClientRect();
+    const imgs = Array.from(editor.querySelectorAll("img"));
+    const next: ImageOverlay[] = [];
+
+    imgs.forEach((img, idx) => {
+      const rect = img.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return;
+      const top = Math.max(4, rect.top - wrapRect.top + wrap.scrollTop + 6);
+      const left = Math.max(4, rect.right - wrapRect.left + wrap.scrollLeft - 28);
+      next.push({ key: idx, el: img, top, left });
+    });
+
+    setImageOverlays(next);
+  }, []);
 
   useEffect(() => {
     if (editorRef.current && initialContent !== editorRef.current.innerHTML) {
@@ -112,12 +140,64 @@ export default function RichTextEditor({
       editorRef.current.innerHTML = initialContent || "";
       isUpdatingFromProps.current = false;
     }
-  }, [initialContent]);
+    const raf = requestAnimationFrame(syncImageOverlays);
+    return () => cancelAnimationFrame(raf);
+  }, [initialContent, syncImageOverlays]);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    const mutationObserver = new MutationObserver(() => {
+      requestAnimationFrame(syncImageOverlays);
+    });
+    mutationObserver.observe(editor, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["src", "style", "width", "height"],
+    });
+
+    const resizeObserver = new ResizeObserver(() => {
+      syncImageOverlays();
+    });
+    resizeObserver.observe(editor);
+
+    const onImageLoad = () => syncImageOverlays();
+    editor.addEventListener("load", onImageLoad, true);
+    window.addEventListener("resize", syncImageOverlays);
+
+    return () => {
+      mutationObserver.disconnect();
+      resizeObserver.disconnect();
+      editor.removeEventListener("load", onImageLoad, true);
+      window.removeEventListener("resize", syncImageOverlays);
+    };
+  }, [syncImageOverlays]);
 
   const handleInput = useCallback(() => {
     if (isUpdatingFromProps.current || !editorRef.current) return;
     onChange(editorRef.current.innerHTML, "Arial");
-  }, [onChange]);
+    requestAnimationFrame(syncImageOverlays);
+  }, [onChange, syncImageOverlays]);
+
+  const handleRemoveImage = (targetImg: HTMLImageElement) => {
+    const parent = targetImg.parentElement;
+    targetImg.remove();
+    if (
+      parent &&
+      parent !== editorRef.current &&
+      (parent.tagName === "P" || parent.tagName === "DIV") &&
+      parent.textContent?.trim() === "" &&
+      parent.querySelectorAll("img").length === 0
+    ) {
+      parent.remove();
+    }
+    handleInput();
+    if (editorRef.current) {
+      editorRef.current.focus();
+    }
+  };
 
   const saveCurrentSelection = () => {
     const sel = window.getSelection();
@@ -377,7 +457,6 @@ export default function RichTextEditor({
 
         <div className="h-4 w-px bg-line-strong mx-0.5" />
 
-        {/* Upload Gambar Bebas Format */}
         <input
           ref={fileInputRef}
           type="file"
@@ -450,24 +529,54 @@ export default function RichTextEditor({
       )}
 
       <div
-        ref={editorRef}
-        contentEditable
-        onInput={handleInput}
-        onKeyDown={handleKeyDown}
-        onPaste={handlePaste}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setIsDragOver(true);
-        }}
-        onDragLeave={() => setIsDragOver(false)}
-        onDrop={handleDrop}
-        onMouseUp={saveCurrentSelection}
-        onKeyUp={saveCurrentSelection}
-        className={`min-h-[240px] max-h-[420px] p-4 overflow-y-auto text-ink bg-surface focus:outline-none rich-text-content leading-relaxed text-sm transition-colors ${
+        ref={scrollWrapRef}
+        className={`relative max-h-[420px] overflow-y-auto bg-surface ${
           isDragOver ? "ring-2 ring-inset ring-signal bg-signal-tint" : ""
         }`}
-        data-placeholder={placeholder}
-      />
+      >
+        <div
+          ref={editorRef}
+          contentEditable
+          onInput={handleInput}
+          onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDragOver(true);
+          }}
+          onDragLeave={() => setIsDragOver(false)}
+          onDrop={handleDrop}
+          onMouseUp={saveCurrentSelection}
+          onKeyUp={saveCurrentSelection}
+          className="min-h-[240px] p-4 text-ink focus:outline-none rich-text-content leading-relaxed text-sm"
+          data-placeholder={placeholder}
+        />
+
+        {/* Tombol X hapus gambar di luar DOM contentEditable agar tidak tersimpan ke database */}
+        <div className="pointer-events-none absolute top-0 left-0 right-0" aria-hidden="true">
+          {imageOverlays.map((ov) => (
+            <button
+              key={ov.key}
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleRemoveImage(ov.el);
+              }}
+              style={{ top: ov.top, left: ov.left }}
+              title="Hapus gambar"
+              aria-label="Hapus gambar"
+              className="pointer-events-auto absolute w-6 h-6 rounded-full bg-ink/85 hover:bg-red-600 text-white shadow-sm flex items-center justify-center transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

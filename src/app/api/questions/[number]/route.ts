@@ -4,6 +4,7 @@ import Question from "@/models/Question";
 import { requireAuthResponse } from "@/lib/auth";
 import { sanitizeQuestionHtml } from "@/lib/sanitize";
 import { buildCourseMongoFilter, CourseId, normalizeCourseId } from "@/lib/courses";
+import { ensureSequentialQuestionNumbers } from "@/lib/questionOrder";
 
 export const dynamic = "force-dynamic";
 
@@ -123,6 +124,7 @@ export async function DELETE(
     }
 
     localStore.questions.delete(`${course}_${modul}_${qNum}`);
+    await ensureSequentialQuestionNumbers(course, modul, Boolean(db));
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

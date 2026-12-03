@@ -5,6 +5,7 @@ import SpinBag from "@/models/SpinBag";
 import { requireAuthResponse } from "@/lib/auth";
 import { sanitizeQuestionHtml } from "@/lib/sanitize";
 import { buildCourseMongoFilter, CourseId, normalizeCourseId } from "@/lib/courses";
+import { ensureSequentialQuestionNumbers } from "@/lib/questionOrder";
 
 export const dynamic = "force-dynamic";
 
@@ -19,39 +20,14 @@ export async function GET(req: Request) {
     const targetModul = isNaN(modul) || modul < 1 ? 1 : modul;
 
     const db = await connectToDatabase();
-
-    if (db) {
-      const questions = await Question.find({
-        ...buildCourseMongoFilter(course),
-        modul: targetModul,
-      })
-        .sort({ number: 1 })
-        .lean();
-
-      return NextResponse.json({
-        success: true,
-        course,
-        modul: targetModul,
-        total: (questions || []).length,
-        data: questions || [],
-      });
-    }
-
-    const fallbackList: any[] = [];
-    const prefix = `${course}_${targetModul}_`;
-    Array.from(localStore.questions.entries()).forEach(([key, val]) => {
-      if (key.startsWith(prefix)) {
-        fallbackList.push(val);
-      }
-    });
-    fallbackList.sort((a, b) => a.number - b.number);
+    const questions = await ensureSequentialQuestionNumbers(course, targetModul, Boolean(db));
 
     return NextResponse.json({
       success: true,
       course,
       modul: targetModul,
-      total: fallbackList.length,
-      data: fallbackList,
+      total: questions.length,
+      data: questions,
     });
   } catch (error: any) {
     return NextResponse.json(
@@ -73,27 +49,11 @@ export async function POST(req: Request) {
     const cleanHtml = sanitizeQuestionHtml(htmlContent) || "<p>Ketik soal di sini...</p>";
 
     const db = await connectToDatabase();
+    const existing = await ensureSequentialQuestionNumbers(course, modulNum, Boolean(db));
 
     let targetNumber = parseInt(number, 10);
     if (isNaN(targetNumber) || targetNumber < 1) {
-      if (db) {
-        const highest = await Question.findOne({
-          ...buildCourseMongoFilter(course),
-          modul: modulNum,
-        })
-          .sort({ number: -1 })
-          .lean();
-        targetNumber = highest ? highest.number + 1 : 1;
-      } else {
-        let maxNum = 0;
-        const prefix = `${course}_${modulNum}_`;
-        Array.from(localStore.questions.entries()).forEach(([k, v]) => {
-          if (k.startsWith(prefix) && v.number > maxNum) {
-            maxNum = v.number;
-          }
-        });
-        targetNumber = maxNum + 1;
-      }
+      targetNumber = existing.length + 1;
     }
 
     const finalTitle = (title || "").trim() || `Soal ${targetNumber}`;
@@ -114,7 +74,6 @@ export async function POST(req: Request) {
         { upsert: true, new: true, runValidators: true }
       );
 
-      // Reset remaining bag agar soal baru ikut diundi
       await SpinBag.updateOne({ course, modul: modulNum }, { $set: { remaining: [] } });
 
       return NextResponse.json({
@@ -197,6 +156,8 @@ export async function DELETE(req: Request) {
       numbers.forEach((num) => {
         localStore.questions.delete(`${course}_${modul}_${num}`);
       });
+
+      await ensureSequentialQuestionNumbers(course, modul, Boolean(db));
       return NextResponse.json({ success: true });
     }
 

@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
 import { connectToDatabase, localStore } from "@/lib/db";
-import Question from "@/models/Question";
 import SpinBag from "@/models/SpinBag";
 import { requireAuthResponse } from "@/lib/auth";
-import { buildCourseMongoFilter, CourseId, normalizeCourseId } from "@/lib/courses";
+import { CourseId, normalizeCourseId } from "@/lib/courses";
+import { ensureSequentialQuestionNumbers } from "@/lib/questionOrder";
 
 export const dynamic = "force-dynamic";
 
@@ -53,23 +53,11 @@ export async function POST(req: Request) {
 
     const db = await connectToDatabase();
 
-    let availableQuestions: any[] = [];
-    if (db) {
-      availableQuestions = await Question.find({
-        ...buildCourseMongoFilter(course),
-        modul: targetModul,
-      })
-        .sort({ number: 1 })
-        .lean();
-    } else {
-      const prefix = `${course}_${targetModul}_`;
-      Array.from(localStore.questions.entries()).forEach(([key, val]) => {
-        if (key.startsWith(prefix)) {
-          availableQuestions.push(val);
-        }
-      });
-      availableQuestions.sort((a, b) => a.number - b.number);
-    }
+    const availableQuestions = await ensureSequentialQuestionNumbers(
+      course,
+      targetModul,
+      Boolean(db)
+    );
 
     if (!availableQuestions || availableQuestions.length === 0) {
       return NextResponse.json(

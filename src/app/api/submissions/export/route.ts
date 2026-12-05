@@ -21,7 +21,9 @@ export async function GET(req: Request) {
     const prodiParam = searchParams.get("prodi");
     const tahunParam = searchParams.get("tahun");
     const modul = searchParams.get("modul");
+    const kelompok = searchParams.get("kelompok");
     const evaluatorParam = searchParams.get("evaluator");
+    const search = searchParams.get("search");
 
     const db = await connectToDatabase();
     let submissions: any[] = [];
@@ -39,8 +41,14 @@ export async function GET(req: Request) {
     if (modul && modul !== "all") {
       query.modul = parseInt(modul, 10);
     }
+    if (kelompok && kelompok !== "all") {
+      query.kelompok = kelompok;
+    }
     if (evaluatorParam && evaluatorParam !== "all") {
       query.evaluator = evaluatorParam.trim().toUpperCase();
+    }
+    if (search && search.trim() !== "") {
+      query.npm = { $regex: search.trim(), $options: "i" };
     }
 
     if (db) {
@@ -67,9 +75,16 @@ export async function GET(req: Request) {
         const m = parseInt(modul, 10);
         submissions = submissions.filter((s) => s.modul === m);
       }
+      if (kelompok && kelompok !== "all") {
+        submissions = submissions.filter((s) => s.kelompok === kelompok);
+      }
       if (evaluatorParam && evaluatorParam !== "all") {
         const targetEval = evaluatorParam.trim().toUpperCase();
         submissions = submissions.filter((s) => (s.evaluator || "").toUpperCase() === targetEval);
+      }
+      if (search && search.trim() !== "") {
+        const term = search.trim().toLowerCase();
+        submissions = submissions.filter((s) => (s.npm || "").toLowerCase().includes(term));
       }
       submissions.sort(
         (a, b) =>
@@ -77,7 +92,7 @@ export async function GET(req: Request) {
           (a.prodi || "").localeCompare(b.prodi || "") ||
           (a.course || "").localeCompare(b.course || "") ||
           a.modul - b.modul ||
-          a.npm.localeCompare(b.npm)
+          (a.npm || "").localeCompare(b.npm || "")
       );
     }
 
@@ -112,15 +127,15 @@ export async function GET(req: Request) {
 
       return [
         idx + 1,
-        `"${(sub.tahun || "-").replace(/"/g, '""')}"`,
-        `"${(sub.prodi || "-").replace(/"/g, '""')}"`,
+        `"${String(sub.tahun || "-").replace(/"/g, '""')}"`,
+        `"${String(sub.prodi || "-").replace(/"/g, '""')}"`,
         `"${courseDef.name}"`,
         `"Modul ${sub.modul || 1}"`,
-        `"${sub.npm}"`,
-        `"${sub.kelompok}"`,
-        `"Soal ${sub.questionNumber}"`,
-        sub.score,
-        `"${(sub.evaluator || "").replace(/"/g, '""')}"`,
+        `"${String(sub.npm || "").replace(/"/g, '""')}"`,
+        `"${String(sub.kelompok || "").replace(/"/g, '""')}"`,
+        `"Soal ${sub.questionNumber || ""}"`,
+        sub.score ?? "",
+        `"${String(sub.evaluator || "").replace(/"/g, '""')}"`,
         `"${dateStr}"`,
       ].join(",");
     });
@@ -134,6 +149,7 @@ export async function GET(req: Request) {
       parts.push(getCourseById(courseParam).code);
     }
     if (modul && modul !== "all") parts.push(`MODUL_${modul}`);
+    if (kelompok && kelompok !== "all") parts.push(safeSlug(kelompok));
     if (evaluatorParam && evaluatorParam !== "all") {
       parts.push(`ASISTEN_${safeSlug(evaluatorParam)}`);
     }
@@ -145,6 +161,7 @@ export async function GET(req: Request) {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "no-store",
       },
     });
   } catch {

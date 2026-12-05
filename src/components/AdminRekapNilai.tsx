@@ -102,6 +102,7 @@ export default function AdminRekapNilai() {
   const [selectedKelompok, setSelectedKelompok] = useState("all");
   const [selectedAsisten, setSelectedAsisten] = useState("all");
   const [sortBy, setSortBy] = useState<"latest" | "asisten_asc" | "asisten_desc">("latest");
+  const [isExporting, setIsExporting] = useState(false);
   const [inspectItem, setInspectItem] = useState<SubmissionItem | null>(null);
 
   // Edit Modal State
@@ -234,14 +235,47 @@ export default function AdminRekapNilai() {
     fetchSubmissions();
   };
 
-  const handleExportCSV = () => {
-    const params = new URLSearchParams();
-    if (selectedCourse !== "all") params.append("course", selectedCourse);
-    if (selectedProdi !== "all") params.append("prodi", selectedProdi);
-    if (selectedTahun !== "all") params.append("tahun", selectedTahun);
-    if (selectedModul !== "all") params.append("modul", selectedModul);
-    if (selectedAsisten !== "all") params.append("evaluator", selectedAsisten);
-    window.open(`/api/submissions/export?${params.toString()}`, "_blank");
+  const handleExportCSV = async () => {
+    setIsExporting(true);
+    try {
+      const params = new URLSearchParams();
+      if (selectedCourse !== "all") params.append("course", selectedCourse);
+      if (selectedProdi !== "all") params.append("prodi", selectedProdi);
+      if (selectedTahun !== "all") params.append("tahun", selectedTahun);
+      if (selectedModul !== "all") params.append("modul", selectedModul);
+      if (selectedKelompok !== "all") params.append("kelompok", selectedKelompok);
+      if (selectedAsisten !== "all") params.append("evaluator", selectedAsisten);
+      if (searchTerm.trim() !== "") params.append("search", searchTerm.trim());
+
+      const res = await fetch(`/api/submissions/export?${params.toString()}`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.error || "Gagal mengunduh file CSV");
+      }
+
+      const blob = await res.blob();
+      const disposition = res.headers.get("Content-Disposition") || "";
+      const match = disposition.match(/filename="([^"]+)"/i);
+      const filename =
+        match?.[1] || `REKAP_LAB_SISTEM_DIGITAL_${new Date().toISOString().slice(0, 10)}.csv`;
+
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+    } catch (err: any) {
+      alert(err.message || "Gagal mengunduh CSV.");
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const handleDeleteItem = async (id: string, npm: string) => {
@@ -480,10 +514,11 @@ export default function AdminRekapNilai() {
           <button
             type="button"
             onClick={handleExportCSV}
-            className="px-3 py-1.5 rounded-[3px] bg-signal hover:bg-signal-hover text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+            disabled={isExporting}
+            className="px-3 py-1.5 rounded-[3px] bg-signal hover:bg-signal-hover text-white text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Ekspor CSV</span>
+            <span>{isExporting ? "Mengunduh..." : "Ekspor CSV"}</span>
           </button>
 
           {submissions.length > 0 && (
